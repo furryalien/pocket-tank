@@ -4574,8 +4574,15 @@ static float sim_scale(float *ox, float *oy) {
     if (s_ren) SDL_GetCurrentRenderOutputSize(s_ren, &ow, &oh);
     int fit = ow / TANK_W < oh / TANK_H ? ow / TANK_W : oh / TANK_H;
     float sc = (float)fit;
-#ifdef __ANDROID__   /* (apktank) a phone's screen: the glass as big as it fits, whole pixels or not (SDL's PIXELART scaling keeps it crisp) */
-    fit = 0;
+#ifdef __ANDROID__   /* (apktank) a phone's screen: the glass fills it, whole pixels or not (SDL's PIXELART scaling keeps it
+                      * crisp). The world is built near the screen's shape (TANK_W); within 3% the glass covers the screen and a
+                      * sliver of edge goes, past that it fits inside and the bars stay */
+    {   const float kw = (float)ow / TANK_W, kh = (float)oh / TANK_H;
+        const float lo = kw < kh ? kw : kh, hi = kw < kh ? kh : kw;
+        sc = hi <= lo * 1.03f ? hi : lo;
+        *ox = SDL_floorf((ow - TANK_W * sc) / 2); *oy = SDL_floorf((oh - TANK_H * sc) / 2);
+        return sc;
+    }
 #endif
     if (fit < 1) sc = (float)ow / TANK_W < (float)oh / TANK_H ? (float)ow / TANK_W : (float)oh / TANK_H;
     else if (s_full_zoom > 0) {

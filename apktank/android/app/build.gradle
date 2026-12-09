@@ -40,7 +40,9 @@ android {
         versionName ptVer
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_PLATFORM=android-21', '-DANDROID_STL=c++_static'
+                arguments '-DANDROID_PLATFORM=android-21', '-DANDROID_STL=c++_static',
+                        // -PptTankW=1600 for a 20:9 phone (720 tall; a multiple of 32)
+                        "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1472'}"
                 // -PptAbis=x86_64 (comma-separated) for an emulator or Chromebook build
                 abiFilters(*((project.findProperty('ptAbis') ?: 'arm64-v8a,armeabi-v7a').split(',')))
             }

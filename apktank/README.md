@@ -1,13 +1,19 @@
-# apktank: pocket-tank on Android
+﻿# apktank: pocket-tank on Android
 
 The PC simulator (`sim/`) built as an Android app, the same way
 [esp32flight's apkflight](https://github.com/theqkash/esp32flight/tree/main/apkflight)
 wraps its firmware: one source of truth, `sim/` and `common/` compiled
 unchanged into an SDL app. The 14M model is the brain from the start.
 
-The tank is the default board's (the 1.8 rectangle, 448 x 368), drawn as big as
-the screen allows in landscape. A finger is the mouse: tap, hold, drag and wipe
-as on the sim.
+The tank is a home tank (the big screens' build, `TANK_P4` + `TANK_TAB5`: the
+Tab5's 720 rows) made as wide as a phone's screen: 1472 x 720 by default, which
+fills an 18.5:9 phone such as the Pixel 3a (2220 x 1080, at 1.5x) edge to edge.
+A fish is about the size it is on a pocket tank. Within 3% of the screen's shape
+the tank covers the screen (a sliver of edge goes); past that it fits inside
+with bars. For another shape, set the width (720 tall, a multiple of 32):
+`./gradlew assembleRelease -PptTankW=1600` for 20:9, `1280` for 16:9.
+A finger is the mouse: tap, hold, drag and wipe as on the sim; a double tap on
+the glass puts the lights on and out.
 
 ## Layout
 
@@ -24,11 +30,13 @@ a scale that fills the screen, a save when the app goes to the background, no
 long frame after a pause, and quick taps kept (a finger down and up again between
 two of the loop's looks at the mouse is held for one look, so the tap still counts).
 `android_main.c` starts the sim with `--fullscreen`, which is what makes SDL hide
-the status and navigation bars.
+the status and navigation bars. `common/tank.h` lets a `TANK_P4` build set its own
+`TANK_W` (`-DTANK_W=...`); the firmware builds don't, and keep 1280.
 
 For an emulator or a Chromebook, build x86_64 too: `./gradlew assembleRelease -PptAbis=arm64-v8a,armeabi-v7a,x86_64`.
 (Tested on an Android 14 x86_64 emulator running the arm64 build through its ARM translation:
-setup, taps, drags, feeding, and the save across a background and a force stop.)
+setup, taps, drags, feeding, and the save across a background and a force stop;
+and on a Pixel 3a, Android 15: the 1472 x 720 tank full screen at about half a core.)
 
 On the phone the app keeps everything in its private storage:
 `files/.cache/pocket-tank/` holds the saves, and `files/pocket-tank.log` holds

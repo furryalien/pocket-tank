@@ -39,7 +39,9 @@
                                  * px for px (Strato, on the first 2x picture: "everything feels too large ... the fish should feel
                                  * like the same fish when they move from a small tank to a larger tank"): every sprite the size it
                                  * is on the small tanks, four times the water; the pages centred (PAGE_X 416, PAGE_Y 216) */
+#ifndef TANK_W                  /* (apktank: a phone's home tank as wide as its screen, -DTANK_W=1472 - a multiple of RENDER_TILE) */
 #define TANK_W 1280
+#endif
 #ifdef TANK_TAB5                /* the SMALL home tank (M5Stack Tab5, 2026-10-19): its 5" 1280 x 720 glass px for px - the same
                                  * width, 80 px less water. At ~294 ppi a fish is the size it is on a pocket tank (the 1.8 is
                                  * ~322); on the 10.1 (~149 ppi) it is twice that. Strato: the Tab5 is the smallest home tank,

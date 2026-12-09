@@ -48,7 +48,15 @@ endif()
 add_library(main SHARED "${PT_ROOT}/apktank/platform/android_main.c" ${SIM_SRCS})
 set_source_files_properties("${PT_SIM}/main.c" PROPERTIES COMPILE_DEFINITIONS "main=pt_sim_main")
 target_include_directories(main PRIVATE "${PT_SIM}" "${PT_ROOT}/common" "${PT_ROOT}/common/llm")
+# The phone's world: the Tab5's 720-tall home tank, as wide as the screen's shape
+# (1472 x 720 is 2.04:1, the Pixel 3a's 2220 x 1080 at 1.5x). Must be a multiple of 32.
+set(PT_TANK_W 1472 CACHE STRING "the tank's width in pixels (TANK_H is 720)")
+math(EXPR _pt_w_rem "${PT_TANK_W} % 32")
+if(NOT _pt_w_rem EQUAL 0)
+    message(FATAL_ERROR "PT_TANK_W (${PT_TANK_W}) must be a multiple of 32")
+endif()
 target_compile_definitions(main PRIVATE
+    TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W}
     PT_SIM_SWITCHES
     SOUNDS_BIN="../assets/sounds/sounds.bin"
     PT_VERSION="${PT_GIT}")
