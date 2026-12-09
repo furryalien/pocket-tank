@@ -1,0 +1,165 @@
+/* android_ui.inc - the phone's own bits of the sim's window (apktank).
+ *
+ * Included by sim/main.c under __ANDROID__ only, after the sim's page flags,
+ * the battery and the SDL window are declared:
+ *   - the battery pill reads the phone's battery (SDL_GetPowerInfo) instead
+ *     of the sim's pretend cell;
+ *   - a MENU button in the top-left corner of the bare tank, and the phone's
+ *     Back, open a menu (Feed / Lights / Keeper / Shop / Help) - the sim's
+ *     keyboard shortcuts, for a phone that has none;
+ *   - HOW TO PLAY: the touch gestures, shown once at the first start and
+ *     from the menu's Help.
+ * The menu and the help are SDL message boxes (Android dialogs). */
+
+/* ---- the battery: the phone's own, read every 2 s ---- */
+static void android_battery(uint32_t now) {
+    static uint32_t at;
+    if (at && now - at < 2000) return;
+    at = now ? now : 1;
+    int pct = -1;
+    SDL_PowerState ps = SDL_GetPowerInfo(NULL, &pct);
+    if (pct >= 0) sim_bat_pct = (float)(pct > 100 ? 100 : pct);
+    switch (ps) {
+    case SDL_POWERSTATE_ON_BATTERY: sim_bat_state = BAT_ON_BATTERY; break;
+    case SDL_POWERSTATE_CHARGING:   sim_bat_state = BAT_CHARGING;   break;
+    case SDL_POWERSTATE_CHARGED:    sim_bat_state = BAT_FULL;       break;
+    case SDL_POWERSTATE_NO_BATTERY: sim_bat_state = BAT_PLUGGED; sim_bat_pct = 100; break;
+    default: break;                 /* unknown: keep what we had */
+    }
+}
+
+/* ---- the MENU button: top left, over the bare tank only ---- */
+static bool s_and_btn_held, s_and_menu_req, s_and_back_req;
+
+static bool android_btn_on(void) {
+    return !update_mode && !milestones_view && !settings_view && !shop_view && !updates_view && !battery_view &&
+           !confirm_view && !setup_active() && !adv_up() && selected_fish < 0 && tank.tool == TOOL_HAND &&
+           !render_card_over_tank(&tank);
+}
+static SDL_FRect android_btn_rect(void) {          /* in the renderer's pixels */
+    int ow = 0, oh = 0; SDL_GetCurrentRenderOutputSize(s_ren, &ow, &oh);
+    const float s = oh * 0.085f, m = oh * 0.03f;
+    return (SDL_FRect){ m, m, s, s };
+}
+static bool android_btn_hit(float wx, float wy) {  /* window coordinates */
+    float x, y; SDL_RenderCoordinatesFromWindow(s_ren, wx, wy, &x, &y);
+    const SDL_FRect r = android_btn_rect(), g = { r.x - r.w * 0.4f, r.y - r.h * 0.4f, r.w * 1.8f, r.h * 1.8f };   /* a finger's slack */
+    return x >= g.x && x < g.x + g.w && y >= g.y && y < g.y + g.h;
+}
+static void android_draw_menu_button(void) {        /* after the tank's texture, before the present */
+    if (!android_btn_on()) return;
+    const SDL_FRect r = android_btn_rect();
+    const bool dark = tank.night;
+    SDL_SetRenderDrawBlendMode(s_ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(s_ren, 4, 18, 24, s_and_btn_held ? 220 : 150);
+    SDL_RenderFillRect(s_ren, &r);
+    const Uint8 a = dark ? 90 : (s_and_btn_held ? 255 : 190);
+    SDL_SetRenderDrawColor(s_ren, 150, 215, 225, a);
+    const float t = SDL_ceilf(r.h * 0.035f);
+    for (float i = 0; i < t; i++) { const SDL_FRect b = { r.x + i, r.y + i, r.w - 2 * i, r.h - 2 * i }; SDL_RenderRect(s_ren, &b); }
+    const float bw = r.w * 0.52f, bh = SDL_ceilf(r.h * 0.085f), bx = r.x + (r.w - bw) / 2;
+    for (int k = 0; k < 3; k++) {
+        const SDL_FRect bar = { bx, r.y + r.h * (0.30f + 0.20f * k) - bh / 2, bw, bh };
+        SDL_RenderFillRect(s_ren, &bar);
+    }
+    SDL_SetRenderDrawBlendMode(s_ren, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);   /* (the bars sim_present clears with) */
+}
+
+/* the poll loop hands every event here first; true = it was the phone's, not the tank's */
+static bool android_ui_event(const SDL_Event *ev) {
+    if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_AC_BACK) { if (!ev->key.repeat) s_and_back_req = true; return true; }
+    if (ev->type == SDL_EVENT_KEY_UP && ev->key.scancode == SDL_SCANCODE_AC_BACK) return true;
+    if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev->button.button == SDL_BUTTON_LEFT &&
+        android_btn_on() && android_btn_hit(ev->button.x, ev->button.y)) { s_and_btn_held = true; return true; }
+    if (ev->type == SDL_EVENT_MOUSE_BUTTON_UP && ev->button.button == SDL_BUTTON_LEFT && s_and_btn_held) {
+        s_and_btn_held = false;
+        if (android_btn_hit(ev->button.x, ev->button.y)) s_and_menu_req = true;
+        return true;
+    }
+    return false;
+}
+/* a finger that landed on the button is the button's until it lifts: the tank never sees it */
+static bool android_ui_holding(void) { return s_and_btn_held; }
+
+/* ---- the dialogs ---- */
+static int android_ask(const char *title, const char *msg, const char *const *labels, int n) {
+    SDL_MessageBoxButtonData b[8];
+    if (n > 8) n = 8;
+    for (int i = 0; i < n; i++) b[i] = (SDL_MessageBoxButtonData){ i == n - 1 ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0, i, labels[i] };
+    const SDL_MessageBoxData d = { SDL_MESSAGEBOX_INFORMATION | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT, s_win, title, msg, n, b, NULL };
+    int id = -1;
+    if (!SDL_ShowMessageBox(&d, &id)) id = -1;
+    last_ms = SDL_GetTicks();                        /* the tank stood still while the dialog was up: no long frame */
+    return id;
+}
+
+static const char ANDROID_HELP[] =
+    "FEED: tap along the very top edge of the water, or Menu > Feed.\n"
+    "FISH: tap a fish for its card. Tap the card for the keeper page: "
+    "badges, the shop, settings.\n"
+    "CALL: rest a finger still in the water. Fish that trust you swim over.\n"
+    "LIGHTS: double-tap the water.\n"
+    "CLEAN: tap a fish, pick the sponge or the scissors beside its card, then drag "
+    "to wipe algae or sideways through the grass to trim it. DONE puts the tool away.\n"
+    "DECOR: hold still on a decoration to move or sell it.\n"
+    "Three quick taps scare the fish.\n"
+    "MENU: the button at the top left, or Back.";
+
+static void android_help(void) {
+    static const char *const ok[] = { "Got it" };
+    android_ask("How to play", ANDROID_HELP, ok, 1);
+}
+
+/* once, at the first start (a flag file beside the saves) */
+static void android_first_help(void) {
+    const char *home = getenv("HOME");
+    if (!home) return;
+    char path[512];
+    snprintf(path, sizeof path, "%s/.cache/pocket-tank/android-help-seen", home);
+    FILE *f = fopen(path, "rb");
+    if (f) { fclose(f); return; }
+    android_help();
+    if ((f = fopen(path, "wb")) != NULL) { fputs("1\n", f); fclose(f); }
+}
+
+static void android_close_pages(void) {
+    if (milestones_view) { milestones_view = false; progression_ack_milestones(&tank); render_milestones_leave(); }
+    if (shop_view) { shop_view = false; render_shop_leave(); }
+    settings_view = updates_view = battery_view = false;
+}
+
+static void android_menu(void) {
+    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Help", "Close" };
+    const int id = android_ask("Pocket Tank",
+                               "Keeper: your fish, badges and settings. Shop: spend sand dollars.\n"
+                               "Tip: tap a fish for its card.", L, 6);
+    switch (id) {
+    case 0: {                                        /* a pinch at the surface, as a tap on the top edge drops it */
+        if (tank.tool != TOOL_HAND) tank_set_tool(&tank, TOOL_HAND);
+        const float x = TANK_W * (0.30f + 0.40f * (float)rand() / (float)RAND_MAX);
+        tank_touch_tap(&tank, x, tank_glass_top(x) + 4);
+        printf("menu: fed at x %.0f\n", x);
+        break; }
+    case 1: tank_toggle_light(&tank); printf("menu: lights %s\n", tank.night ? "out" : "on"); break;
+    case 2: android_close_pages(); selected_fish = -1; milestones_view = true; break;
+    case 3: android_close_pages(); selected_fish = -1; shop_view = true; break;
+    case 4: android_help(); break;
+    default: break;
+    }
+}
+
+/* after the poll loop: Back closes what is open (a card, a page), else opens the menu; the button opens the menu */
+static void android_ui_after_events(void) {
+    static int looks;
+    if (looks < 90 && ++looks == 90) android_first_help();   /* (~1.5 s in: the tank drawn behind it first) */
+    const bool back = s_and_back_req, menu = s_and_menu_req;
+    s_and_back_req = s_and_menu_req = false;
+    if (back) {
+        if (update_mode || confirm_view || setup_active() || adv_up()) return;   /* those flows have their own BACK / CANCEL */
+        if (milestones_view || settings_view || shop_view || updates_view || battery_view) { android_close_pages(); return; }
+        if (selected_fish >= 0) { selected_fish = -1; return; }
+        if (tank.tool != TOOL_HAND) { tank_set_tool(&tank, TOOL_HAND); return; }
+        android_menu();
+    } else if (menu) android_menu();
+}

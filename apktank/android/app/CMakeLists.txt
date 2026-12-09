@@ -46,7 +46,8 @@ if(GIT_FOUND)
 endif()
 
 add_library(main SHARED "${PT_ROOT}/apktank/platform/android_main.c" ${SIM_SRCS})
-set_source_files_properties("${PT_SIM}/main.c" PROPERTIES COMPILE_DEFINITIONS "main=pt_sim_main")
+set_source_files_properties("${PT_SIM}/main.c" PROPERTIES COMPILE_DEFINITIONS "main=pt_sim_main"
+    INCLUDE_DIRECTORIES "${PT_ROOT}/apktank/platform")   # android_ui.inc
 target_include_directories(main PRIVATE "${PT_SIM}" "${PT_ROOT}/common" "${PT_ROOT}/common/llm")
 # The phone's world: the Tab5's 720-tall home tank, as wide as the screen's shape
 # (1472 x 720 is 2.04:1, the Pixel 3a's 2220 x 1080 at 1.5x). Must be a multiple of 32.

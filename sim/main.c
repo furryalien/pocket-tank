@@ -4443,6 +4443,9 @@ static bool sim_pill_up(void) {
            ((ui_visible && selected_fish >= 0) || (!BAT_ON_POWER(sim_bat_state) && sim_bat_gauge() <= 10) ||
             (bat_popup_ms && SDL_GetTicks() - bat_popup_ms < BAT_POPUP_S * 1000));
 }
+#ifdef __ANDROID__
+#include "android_ui.inc"   /* (apktank/platform) the phone's battery, the MENU button and Back, HOW TO PLAY */
+#endif
 
 /* ---- sound (docs/AUDIO.md): the mixer in common/audio.c fed by an SDL
  * callback; the tank's events and the notice queue become cues here, the
@@ -4598,6 +4601,9 @@ static void sim_present(void) {
     SDL_UpdateTexture(s_tex, NULL, canvas_buf, TANK_W * 2);
     SDL_RenderClear(s_ren);                      /* the bars */
     SDL_RenderTexture(s_ren, s_tex, NULL, &dst);
+#ifdef __ANDROID__
+    android_draw_menu_button();
+#endif
     SDL_RenderPresent(s_ren);
 }
 
@@ -4625,8 +4631,12 @@ static void frame_cb(void) {
     adv_tick(dt);
     tank_tick(&tank, dt, llm_active ? advisor_llm : advisor_rules);
     {   /* the pretend cell, and the battery page's history fed once a second, as the device feeds it */
+#ifdef __ANDROID__
+        android_battery(now);                     /* (apktank) the phone's own battery */
+#else
         if (sim_bat_state == BAT_ON_BATTERY) sim_bat_pct = fmaxf(0, sim_bat_pct - BAT_DRAIN_DEFAULT / 3600 * dt);
         else if (sim_bat_state == BAT_CHARGING && (sim_bat_pct += BAT_CHARGE_DEFAULT / 3600 * dt) >= 100) { sim_bat_pct = 100; sim_bat_state = BAT_FULL; }
+#endif
         static float acc; acc += dt;
         if (acc >= 1) {
             if (battery_tick(&sim_bat, clock_port_now_unix(), acc, sim_bat_gauge(), sim_bat_state) > 0) bat_popup_ms = now;
@@ -26876,6 +26886,7 @@ int main(int argc, char **argv) {
         for (SDL_Event ev; SDL_PollEvent(&ev); ) {
             quit |= ev.type == SDL_EVENT_QUIT;
 #ifdef __ANDROID__   /* (apktank) the app sent to the background may never come back: save first, as the sleep key does */
+            if (android_ui_event(&ev)) continue;     /* the MENU button, Back */
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) tap_down = true;
             if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_TERMINATING) progression_save(&tank);
             if (ev.type == SDL_EVENT_DID_ENTER_FOREGROUND) last_ms = SDL_GetTicks();   /* no long frame after the pause */
@@ -26890,6 +26901,8 @@ int main(int argc, char **argv) {
         bool mpress = SDL_GetMouseState(&fmx, &fmy) & SDL_BUTTON_LMASK;
 #ifdef __ANDROID__
         mpress |= tap_down;                      /* (apktank) a quick tap, down and up between two looks: held for this one, let go at the next */
+        if (android_ui_holding()) mpress = false;   /* a finger on the MENU button is not on the glass */
+        android_ui_after_events();               /* the menu (a dialog: the tank waits) */
 #endif
         {   /* window -> glass pixels (the scale and the bars sim_present draws) */
             float ox, oy, sc = sim_scale(&ox, &oy);

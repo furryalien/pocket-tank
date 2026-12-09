@@ -15,6 +15,20 @@ with bars. For another shape, set the width (720 tall, a multiple of 32):
 A finger is the mouse: tap, hold, drag and wipe as on the sim; a double tap on
 the glass puts the lights on and out.
 
+What a phone has that the sim doesn't (`platform/android_ui.inc`, included by
+`sim/main.c` on Android only):
+
+- **A menu** for the sim's keyboard shortcuts: the button at the top left of the
+  bare tank, or Back. Feed, Lights, Keeper (the keeper page: the fish, badges,
+  upgrades, settings), Shop, Help. Back closes an open card or page first.
+- **How to play**, the touch gestures, shown once at the first start and from
+  the menu's Help.
+- **The phone's battery** on the battery pill (charging, full, the level), in
+  place of the sim's pretend cell.
+
+The menu and the help are `SDL_ShowMessageBox` dialogs; `PocketTankActivity`
+draws them itself (buttons three to a row, Back or a tap outside closes).
+
 ## Layout
 
 | | |
