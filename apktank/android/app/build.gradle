@@ -1,0 +1,81 @@
+plugins {
+    id 'com.android.application'
+}
+
+// One version for the boards and the app: common/version.h's PT_RELEASE
+def ptRoot = new File(projectDir, '../../..').canonicalFile
+def ptVer = new File(ptRoot, 'common/version.h').text
+        .find(/#define PT_RELEASE\s+"([^"]+)"/) { m, v -> v } ?: '0.0.0'
+def ptCode = ptVer.tokenize('.').collect { it as int }
+def ptVerCode = (ptCode[0] * 10000) + (ptCode[1] * 100) + ptCode[2]
+
+// Optional release signing: android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword)
+def ksProps = new Properties()
+def ksFile = new File(projectDir, '../keystore.properties')
+if (ksFile.exists()) {
+    ksFile.withInputStream { ksProps.load(it) }
+}
+
+android {
+    namespace 'org.pockettank.sim'
+    compileSdk 35
+    ndkVersion '27.3.13750724'
+
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile new File(projectDir, '../' + ksProps.storeFile)
+                storePassword ksProps.storePassword
+                keyAlias ksProps.keyAlias
+                keyPassword ksProps.keyPassword
+            }
+        }
+    }
+
+    defaultConfig {
+        applicationId 'org.pockettank.sim'
+        minSdk 21
+        targetSdk 35
+        versionCode ptVerCode
+        versionName ptVer
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_PLATFORM=android-21', '-DANDROID_STL=c++_static'
+                // -PptAbis=x86_64 (comma-separated) for an emulator or Chromebook build
+                abiFilters(*((project.findProperty('ptAbis') ?: 'arm64-v8a,armeabi-v7a').split(',')))
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+
+    // The brain and the sound bank, packed from the repo itself (stageTankAssets)
+    sourceSets.main.assets.srcDirs += ["$buildDir/generated/tankassets"]
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // without a keystore.properties the release APK is signed with the debug key, so it installs as is
+            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+tasks.register('stageTankAssets', Copy) {
+    from(new File(ptRoot, 'model/out')) { include 'model_q4.bin', 'tokenizer.bin' }
+    from(new File(ptRoot, 'assets/sounds')) { include 'sounds.bin' }
+    into "$buildDir/generated/tankassets"
+}
+preBuild.dependsOn stageTankAssets
+
+dependencies {
+}

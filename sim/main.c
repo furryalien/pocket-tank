@@ -4381,8 +4381,12 @@ static SDL_Texture  *s_tex;         /* canvas_buf, drawn into the window at a wh
 static int  s_full_zoom;            /* --fullscreen with an explicit --zoom N: at most N (0: the biggest that fits) */
 static uint32_t last_ms;
 static bool llm_available = false;
+#ifdef __ANDROID__
+static bool llm_active = true;      /* (apktank) no L key on a phone: the model is the brain from the start, as on the boards */
+#else
 static bool llm_active = false;
-static int  selected_fish = -1;      /* click a fish for its stat card */
+#endif
+static int  selected_fish = -1;     /* click a fish for its stat card */
 /* the live tank's own gestures from the finger, as the boards' touch port has them: a stroke wipes / cuts, a still 0.7 s
    hold on a piece opens its page (not with a tool in hand, 2026-09-24), a 0.3 s hold calls the fish. None while a page or a
    prompt has the glass (`page`), nor under a card over the tank - the GIVE modal, a gift offered to us (the 11-02 evening
@@ -4570,6 +4574,9 @@ static float sim_scale(float *ox, float *oy) {
     if (s_ren) SDL_GetCurrentRenderOutputSize(s_ren, &ow, &oh);
     int fit = ow / TANK_W < oh / TANK_H ? ow / TANK_W : oh / TANK_H;
     float sc = (float)fit;
+#ifdef __ANDROID__   /* (apktank) a phone's screen: the glass as big as it fits, whole pixels or not (SDL's PIXELART scaling keeps it crisp) */
+    fit = 0;
+#endif
     if (fit < 1) sc = (float)ow / TANK_W < (float)oh / TANK_H ? (float)ow / TANK_W : (float)oh / TANK_H;
     else if (s_full_zoom > 0) {
         int want = (int)(s_full_zoom * SDL_GetWindowPixelDensity(s_win) + 0.5f);
@@ -26814,7 +26821,11 @@ int main(int argc, char **argv) {
           printf("SDL video failed: %s\n", SDL_GetError());
           return 1;
       } }
+#ifdef __ANDROID__
+    SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_PIXELART);  /* (apktank) crisp at a scale that is not whole */
+#else
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);   /* pixels stay crisp */
+#endif
     SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);
     if (fullscreen) {                            /* the biggest whole-pixel zoom the desktop fits (an explicit --zoom only ever shrinks it) */
         s_full_zoom = zoom > 1 ? zoom : 0;
@@ -26852,7 +26863,17 @@ int main(int argc, char **argv) {
     float press_fx[N_FISH_MAX] = {0}, press_fy[N_FISH_MAX] = {0};
     while (1) {
         bool quit = false;                       /* the window's close button: as Q */
-        for (SDL_Event ev; SDL_PollEvent(&ev); ) quit |= ev.type == SDL_EVENT_QUIT;
+#ifdef __ANDROID__
+        bool tap_down = false;                   /* (apktank) a finger down since the last look, perhaps up again already */
+#endif
+        for (SDL_Event ev; SDL_PollEvent(&ev); ) {
+            quit |= ev.type == SDL_EVENT_QUIT;
+#ifdef __ANDROID__   /* (apktank) the app sent to the background may never come back: save first, as the sleep key does */
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) tap_down = true;
+            if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_TERMINATING) progression_save(&tank);
+            if (ev.type == SDL_EVENT_DID_ENTER_FOREGROUND) last_ms = SDL_GetTicks();   /* no long frame after the pause */
+#endif
+        }
         uint32_t since = (uint32_t)SDL_GetTicks() - last_ms;   /* a frame every 16 ms (frame_cb stamps last_ms) */
         if (since >= 16) { frame_cb(); since = 0; }
         uint32_t wait = 16 - since;
@@ -26860,6 +26881,9 @@ int main(int argc, char **argv) {
         int mx, my;
         float fmx, fmy;
         bool mpress = SDL_GetMouseState(&fmx, &fmy) & SDL_BUTTON_LMASK;
+#ifdef __ANDROID__
+        mpress |= tap_down;                      /* (apktank) a quick tap, down and up between two looks: held for this one, let go at the next */
+#endif
         {   /* window -> glass pixels (the scale and the bars sim_present draws) */
             float ox, oy, sc = sim_scale(&ox, &oy);
             SDL_RenderCoordinatesFromWindow(s_ren, fmx, fmy, &fmx, &fmy);   /* (points -> the renderer's pixels) */

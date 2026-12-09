@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.22)
+project(pocket_tank_android C)
+
+# The repo: apktank/android/app -> ../../..
+get_filename_component(PT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+set(PT_SIM "${PT_ROOT}/sim")
+
+# SDL3 from source (scripts/fetch_sdl3.sh puts it in apktank/third_party/SDL3)
+if(NOT SDL3_SRC_DIR)
+    set(SDL3_SRC_DIR "${PT_ROOT}/apktank/third_party/SDL3")
+endif()
+if(NOT EXISTS "${SDL3_SRC_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "SDL3 source not found in ${SDL3_SRC_DIR}: run apktank/scripts/fetch_sdl3.sh")
+endif()
+set(SDL_SHARED ON CACHE BOOL "" FORCE)
+set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+add_subdirectory("${SDL3_SRC_DIR}" SDL3 EXCLUDE_FROM_ALL)
+
+# The sim's sources, read from sim/Makefile's APP_SRCS lines so the app
+# builds exactly what `make` builds (the default board: the 1.8 rectangle).
+file(STRINGS "${PT_SIM}/Makefile" _mk REGEX "^APP_SRCS[ \t]*[:+]?=")
+set(SIM_SRCS "")
+foreach(_line IN LISTS _mk)
+    string(REGEX REPLACE "#.*$" "" _line "${_line}")
+    string(REGEX REPLACE "^APP_SRCS[ \t]*[:+]?=" "" _line "${_line}")
+    separate_arguments(_files UNIX_COMMAND "${_line}")
+    foreach(_f IN LISTS _files)
+        get_filename_component(_abs "${PT_SIM}/${_f}" ABSOLUTE)
+        list(APPEND SIM_SRCS "${_abs}")
+    endforeach()
+endforeach()
+list(LENGTH SIM_SRCS _n)
+message(STATUS "pocket-tank: ${_n} sim sources from sim/Makefile")
+
+find_package(Git QUIET)
+set(PT_GIT "android")
+if(GIT_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" describe --always --dirty --exclude=*
+                    WORKING_DIRECTORY "${PT_ROOT}" OUTPUT_VARIABLE _g OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(_g)
+        set(PT_GIT "${_g}")
+    endif()
+endif()
+
+add_library(main SHARED "${PT_ROOT}/apktank/platform/android_main.c" ${SIM_SRCS})
+set_source_files_properties("${PT_SIM}/main.c" PROPERTIES COMPILE_DEFINITIONS "main=pt_sim_main")
+target_include_directories(main PRIVATE "${PT_SIM}" "${PT_ROOT}/common" "${PT_ROOT}/common/llm")
+target_compile_definitions(main PRIVATE
+    PT_SIM_SWITCHES
+    SOUNDS_BIN="../assets/sounds/sounds.bin"
+    PT_VERSION="${PT_GIT}")
+target_compile_options(main PRIVATE -O2 -std=c11 -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable)
+target_link_libraries(main PRIVATE SDL3::SDL3 log android m)
+
+# sim/Makefile's per-object flags, kept the same
+foreach(_f progression notice setup collection shelf)
+    set_property(SOURCE "${PT_ROOT}/common/${_f}.c" APPEND PROPERTY COMPILE_OPTIONS -include "${PT_SIM}/seam_sect.h")
+    set_property(SOURCE "${PT_ROOT}/common/${_f}.c" APPEND PROPERTY COMPILE_DEFINITIONS PT_SEAM)
+endforeach()
+set_property(SOURCE "${PT_ROOT}/common/vicons.c" APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+set_property(SOURCE "${PT_SIM}/selftest_audit044.c" APPEND PROPERTY COMPILE_OPTIONS "-I${PT_ROOT}/firmware/main")
+set_property(SOURCE "${PT_SIM}/selftest_touch.c" APPEND PROPERTY COMPILE_OPTIONS "-I${PT_SIM}/touchhost" "-I${PT_ROOT}/firmware/main")
