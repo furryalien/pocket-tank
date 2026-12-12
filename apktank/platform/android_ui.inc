@@ -1,6 +1,7 @@
 /* android_ui.inc - the phone's own bits of the sim's window (apktank).
+ * The W3-810 tablet build (w3tank, -DPT_TABLET) uses it too: a touch screen and no keyboard.
  *
- * Included by sim/main.c under __ANDROID__ only, after the sim's page flags,
+ * Included by sim/main.c under PT_TOUCH_UI (__ANDROID__ or PT_TABLET) only, after the sim's page flags,
  * the battery and the SDL window are declared:
  *   - the battery pill reads the phone's battery (SDL_GetPowerInfo) instead
  *     of the sim's pretend cell;
@@ -24,7 +25,11 @@ static void android_battery(uint32_t now) {
     case SDL_POWERSTATE_CHARGING:   sim_bat_state = BAT_CHARGING;   break;
     case SDL_POWERSTATE_CHARGED:    sim_bat_state = BAT_FULL;       break;
     case SDL_POWERSTATE_NO_BATTERY: sim_bat_state = BAT_PLUGGED; sim_bat_pct = 100; break;
+#ifdef PT_TABLET
+    default: sim_bat_state = BAT_PLUGGED; sim_bat_pct = 100; break;   /* (w3tank) the W3-810's battery cannot be read under Linux: never the sim's draining pretend cell */
+#else
     default: break;                 /* unknown: keep what we had */
+#endif
     }
 }
 
@@ -104,7 +109,11 @@ static const char ANDROID_HELP[] =
     "to wipe algae or sideways through the grass to trim it. DONE puts the tool away.\n"
     "DECOR: hold still on a decoration to move or sell it.\n"
     "Three quick taps scare the fish.\n"
+#ifdef PT_TABLET
+    "MENU: the button at the top left. Menu > Quit saves and closes the tank.";
+#else
     "MENU: the button at the top left, or Back.";
+#endif
 
 static void android_help(void) {
     static const char *const ok[] = { "Got it" };
@@ -130,10 +139,16 @@ static void android_close_pages(void) {
 }
 
 static void android_menu(void) {
+#ifdef PT_TABLET   /* (w3tank) a desktop app: the menu can also save and close it (the sim's Q) */
+    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Help", "Quit", "Close" };
+    const int n = 7;
+#else
     static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Help", "Close" };
+    const int n = 6;
+#endif
     const int id = android_ask("Pocket Tank",
                                "Keeper: your fish, badges and settings. Shop: spend sand dollars.\n"
-                               "Tip: tap a fish for its card.", L, 6);
+                               "Tip: tap a fish for its card.", L, n);
     switch (id) {
     case 0: {                                        /* a pinch at the surface, as a tap on the top edge drops it */
         if (tank.tool != TOOL_HAND) tank_set_tool(&tank, TOOL_HAND);
@@ -145,6 +160,9 @@ static void android_menu(void) {
     case 2: android_close_pages(); selected_fish = -1; milestones_view = true; break;
     case 3: android_close_pages(); selected_fish = -1; shop_view = true; break;
     case 4: android_help(); break;
+#ifdef PT_TABLET
+    case 5: { SDL_Event q; SDL_zero(q); q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); printf("menu: quit\n"); break; }   /* the loop saves, then stops */
+#endif
     default: break;
     }
 }

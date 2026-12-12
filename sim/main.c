@@ -4381,7 +4381,10 @@ static SDL_Texture  *s_tex;         /* canvas_buf, drawn into the window at a wh
 static int  s_full_zoom;            /* --fullscreen with an explicit --zoom N: at most N (0: the biggest that fits) */
 static uint32_t last_ms;
 static bool llm_available = false;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(PT_TABLET)
+#define PT_TOUCH_UI 1    /* (apktank, w3tank) a touch screen and no keyboard: the menu button, the help, the model on, the glass filling the screen */
+#endif
+#ifdef PT_TOUCH_UI
 static bool llm_active = true;      /* (apktank) no L key on a phone: the model is the brain from the start, as on the boards */
 #else
 static bool llm_active = false;
@@ -4443,7 +4446,7 @@ static bool sim_pill_up(void) {
            ((ui_visible && selected_fish >= 0) || (!BAT_ON_POWER(sim_bat_state) && sim_bat_gauge() <= 10) ||
             (bat_popup_ms && SDL_GetTicks() - bat_popup_ms < BAT_POPUP_S * 1000));
 }
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
 #include "android_ui.inc"   /* (apktank/platform) the phone's battery, the MENU button and Back, HOW TO PLAY */
 #endif
 
@@ -4577,7 +4580,7 @@ static float sim_scale(float *ox, float *oy) {
     if (s_ren) SDL_GetCurrentRenderOutputSize(s_ren, &ow, &oh);
     int fit = ow / TANK_W < oh / TANK_H ? ow / TANK_W : oh / TANK_H;
     float sc = (float)fit;
-#ifdef __ANDROID__   /* (apktank) a phone's screen: the glass fills it, whole pixels or not (SDL's PIXELART scaling keeps it
+#ifdef PT_TOUCH_UI   /* (apktank) a phone's screen: the glass fills it, whole pixels or not (SDL's PIXELART scaling keeps it
                       * crisp). The world is built near the screen's shape (TANK_W); within 3% the glass covers the screen and a
                       * sliver of edge goes, past that it fits inside and the bars stay */
     {   const float kw = (float)ow / TANK_W, kh = (float)oh / TANK_H;
@@ -4601,7 +4604,7 @@ static void sim_present(void) {
     SDL_UpdateTexture(s_tex, NULL, canvas_buf, TANK_W * 2);
     SDL_RenderClear(s_ren);                      /* the bars */
     SDL_RenderTexture(s_ren, s_tex, NULL, &dst);
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
     android_draw_menu_button();
 #endif
     SDL_RenderPresent(s_ren);
@@ -4631,7 +4634,7 @@ static void frame_cb(void) {
     adv_tick(dt);
     tank_tick(&tank, dt, llm_active ? advisor_llm : advisor_rules);
     {   /* the pretend cell, and the battery page's history fed once a second, as the device feeds it */
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
         android_battery(now);                     /* (apktank) the phone's own battery */
 #else
         if (sim_bat_state == BAT_ON_BATTERY) sim_bat_pct = fmaxf(0, sim_bat_pct - BAT_DRAIN_DEFAULT / 3600 * dt);
@@ -26838,7 +26841,7 @@ int main(int argc, char **argv) {
           printf("SDL video failed: %s\n", SDL_GetError());
           return 1;
       } }
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_PIXELART);  /* (apktank) crisp at a scale that is not whole */
 #else
     SDL_SetTextureScaleMode(s_tex, SDL_SCALEMODE_NEAREST);   /* pixels stay crisp */
@@ -26880,12 +26883,12 @@ int main(int argc, char **argv) {
     float press_fx[N_FISH_MAX] = {0}, press_fy[N_FISH_MAX] = {0};
     while (1) {
         bool quit = false;                       /* the window's close button: as Q */
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
         bool tap_down = false;                   /* (apktank) a finger down since the last look, perhaps up again already */
 #endif
         for (SDL_Event ev; SDL_PollEvent(&ev); ) {
             quit |= ev.type == SDL_EVENT_QUIT;
-#ifdef __ANDROID__   /* (apktank) the app sent to the background may never come back: save first, as the sleep key does */
+#ifdef PT_TOUCH_UI   /* (apktank) the app sent to the background may never come back: save first, as the sleep key does */
             if (android_ui_event(&ev)) continue;     /* the MENU button, Back */
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) tap_down = true;
             if (ev.type == SDL_EVENT_WILL_ENTER_BACKGROUND || ev.type == SDL_EVENT_TERMINATING) progression_save(&tank);
@@ -26899,7 +26902,7 @@ int main(int argc, char **argv) {
         int mx, my;
         float fmx, fmy;
         bool mpress = SDL_GetMouseState(&fmx, &fmy) & SDL_BUTTON_LMASK;
-#ifdef __ANDROID__
+#ifdef PT_TOUCH_UI
         mpress |= tap_down;                      /* (apktank) a quick tap, down and up between two looks: held for this one, let go at the next */
         if (android_ui_holding()) mpress = false;   /* a finger on the MENU button is not on the glass */
         android_ui_after_events();               /* the menu (a dialog: the tank waits) */
