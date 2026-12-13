@@ -52,6 +52,9 @@ For an emulator or a Chromebook, build x86_64 too: `./gradlew assembleRelease -P
 setup, taps, drags, feeding, and the save across a background and a force stop;
 and on a Pixel 3a, Android 15: the 1472 x 720 tank full screen at about half a core.)
 
+For Android 4.1 - 4.4 (API 16 - 20), which SDL3 cannot reach, see [`legacy/`](legacy/README.md):
+the same sim on SDL2 2.26 and NDK r23c, through an SDL3-on-SDL2 header.
+
 On the phone the app keeps everything in its private storage:
 `files/.cache/pocket-tank/` holds the saves, and `files/pocket-tank.log` holds
 what the sim prints.
