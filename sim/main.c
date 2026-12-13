@@ -4614,6 +4614,9 @@ static void frame_cb(void) {
     if (s_canvas_flipped) sim_flip_canvas();
     uint32_t now = SDL_GetTicks();
     float dt = (now - last_ms) / 1000.0f;
+#ifdef PT_TABLET
+    if (last_ms && now - last_ms >= 250) { printf("slow frame: %u ms, %.1f s in\n", (unsigned)(now - last_ms), now / 1000.0); fflush(stdout); }   /* (w3tank) a stall shows in the log */
+#endif
     last_ms = now;
     if (dt > 0.1f) dt = 0.1f;                     /* window drag pause */
     if (update_mode) {                            /* the tank is "rebooting": only the update pages run */

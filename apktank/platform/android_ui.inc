@@ -31,6 +31,70 @@ static void android_autokeep(float dt) {
                d.lights > 0 ? ", lights on" : d.lights < 0 ? ", lights out" : "");
 }
 
+#ifdef PT_TABLET
+/* ---- the battery (w3tank): read from /sys on a thread of its own, every 10 s ----
+ * Never SDL_GetPowerInfo on the frame loop here: on Linux it asks UPower to Refresh the battery and waits,
+ * and the W3-810's battery read fails in ACPI (GenericSerialBus over I2C), slowly - the tank stood still
+ * for a moment every few seconds. The thread only reads files; the loop only reads two numbers.
+ * No battery found or readable (the W3-810 today): plugged in at 100%, never the sim's draining pretend cell. */
+#include <pthread.h>
+#include <dirent.h>
+#include <stdatomic.h>
+enum { W3BAT_NONE, W3BAT_DISCHARGING, W3BAT_CHARGING, W3BAT_FULL, W3BAT_PLUGGED };
+static atomic_int s_w3bat_state = W3BAT_NONE, s_w3bat_pct = -1;
+
+static bool w3bat_read(const char *dir, const char *name, char *out, size_t n) {
+    char p[512]; snprintf(p, sizeof p, "/sys/class/power_supply/%s/%s", dir, name);
+    FILE *f = fopen(p, "r"); if (!f) return false;
+    bool ok = fgets(out, (int)n, f) != NULL; fclose(f);
+    if (ok) out[strcspn(out, "\r\n")] = 0;
+    return ok;
+}
+
+static void *w3bat_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        int st = W3BAT_NONE, pct = -1;
+        DIR *d = opendir("/sys/class/power_supply");
+        struct dirent *e;
+        while (d && st == W3BAT_NONE && (e = readdir(d))) {
+            char v[64];
+            if (e->d_name[0] == '.' || !w3bat_read(e->d_name, "type", v, sizeof v) || strcmp(v, "Battery")) continue;
+            if (w3bat_read(e->d_name, "present", v, sizeof v) && !strcmp(v, "0")) continue;
+            if (!w3bat_read(e->d_name, "capacity", v, sizeof v)) continue;   /* (the W3-810: the read fails) */
+            pct = atoi(v); if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+            st = W3BAT_PLUGGED;                                               /* "Not charging", "Unknown": on the charger */
+            if (w3bat_read(e->d_name, "status", v, sizeof v)) {
+                if (!strcmp(v, "Discharging")) st = W3BAT_DISCHARGING;
+                else if (!strcmp(v, "Charging")) st = W3BAT_CHARGING;
+                else if (!strcmp(v, "Full")) st = W3BAT_FULL;
+            }
+        }
+        if (d) closedir(d);
+        atomic_store(&s_w3bat_pct, pct); atomic_store(&s_w3bat_state, st);
+        SDL_Delay(10000);
+    }
+    return NULL;
+}
+
+static void android_battery(uint32_t now) {
+    (void)now;
+    static bool started;
+    if (!started) {
+        started = true;
+        pthread_t th;
+        if (pthread_create(&th, NULL, w3bat_thread, NULL) == 0) pthread_detach(th);
+    }
+    const int pct = atomic_load(&s_w3bat_pct);
+    switch (atomic_load(&s_w3bat_state)) {
+    case W3BAT_DISCHARGING: sim_bat_state = BAT_ON_BATTERY; sim_bat_pct = (float)pct; break;
+    case W3BAT_CHARGING:    sim_bat_state = BAT_CHARGING;   sim_bat_pct = (float)pct; break;
+    case W3BAT_FULL:        sim_bat_state = BAT_FULL;       sim_bat_pct = (float)pct; break;
+    case W3BAT_PLUGGED:     sim_bat_state = BAT_PLUGGED;    sim_bat_pct = (float)pct; break;
+    default:                sim_bat_state = BAT_PLUGGED;    sim_bat_pct = 100;        break;
+    }
+}
+#else
 /* ---- the battery: the phone's own, read every 2 s ---- */
 static void android_battery(uint32_t now) {
     static uint32_t at;
@@ -44,13 +108,10 @@ static void android_battery(uint32_t now) {
     case SDL_POWERSTATE_CHARGING:   sim_bat_state = BAT_CHARGING;   break;
     case SDL_POWERSTATE_CHARGED:    sim_bat_state = BAT_FULL;       break;
     case SDL_POWERSTATE_NO_BATTERY: sim_bat_state = BAT_PLUGGED; sim_bat_pct = 100; break;
-#ifdef PT_TABLET
-    default: sim_bat_state = BAT_PLUGGED; sim_bat_pct = 100; break;   /* (w3tank) the W3-810's battery cannot be read under Linux: never the sim's draining pretend cell */
-#else
     default: break;                 /* unknown: keep what we had */
-#endif
     }
 }
+#endif
 
 /* ---- the MENU button: top left, over the bare tank only ---- */
 static bool s_and_btn_held, s_and_menu_req, s_and_back_req;
