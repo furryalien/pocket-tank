@@ -4633,6 +4633,9 @@ static void frame_cb(void) {
     tank.ui_cover = tank.hold_light || milestones_view || settings_view || shop_view || battery_view || updates_view || adv_up();   /* a fry's spawning waits */
     adv_tick(dt);
     tank_tick(&tank, dt, llm_active ? advisor_llm : advisor_rules);
+#ifdef PT_TOUCH_UI
+    android_autokeep(dt);                         /* (apktank, w3tank) THE AUTO-KEEPER: the grass, the glass, a meal, the light */
+#endif
     {   /* the pretend cell, and the battery page's history fed once a second, as the device feeds it */
 #ifdef PT_TOUCH_UI
         android_battery(now);                     /* (apktank) the phone's own battery */
@@ -26482,6 +26485,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--selftest-move") == 0) { extern int selftest_move(void); return selftest_move(); }   /* selftest_move.c (0.4.2, THE TRAVEL BOWL) */
         if (strcmp(argv[a], "--selftest-home") == 0) { extern int selftest_home(void); return selftest_home(); }   /* selftest_home.c (0.4.2, A HARD BOOT LOADS THE MAIN TANK) */
         if (strcmp(argv[a], "--selftest-xtclock") == 0) { extern int selftest_xtclock(void); return selftest_xtclock(); }   /* selftest_xtclock.c (0.4.2 audit r2, FW2-1) */
+        if (strcmp(argv[a], "--selftest-autokeep") == 0) { extern int selftest_autokeep(void); return selftest_autokeep(); }   /* selftest_autokeep.c: THE AUTO-KEEPER (common/autokeep.h) */
         if (strcmp(argv[a], "--selftest-libload") == 0) { extern int selftest_libload(void); return selftest_libload(); }   /* selftest_libload.c (0.4.2, THE LIBRARY opens at once) */
         if (strcmp(argv[a], "--selftest-xtnotice") == 0) { extern int selftest_xtnotice(void); return selftest_xtnotice(); }   /* selftest_xtnotice.c (0.4.3, the experimental tank's thank-you) */
         if (strcmp(argv[a], "--selftest-jelly3") == 0) { extern int selftest_jelly3(void); return selftest_jelly3(); }   /* selftest_jelly3.c (0.4.3, up to three jelly tanks) */

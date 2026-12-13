@@ -20,11 +20,21 @@ What a phone has that the sim doesn't (`platform/android_ui.inc`, included by
 
 - **A menu** for the sim's keyboard shortcuts: the button at the top left of the
   bare tank, or Back. Feed, Lights, Keeper (the keeper page: the fish, badges,
-  upgrades, settings), Shop, Help. Back closes an open card or page first.
+  upgrades, settings), Shop, Sponge and Scissors (the toolbox without a fish's
+  card first: drag, then DONE), Help. Back closes an open card or page first.
 - **How to play**, the touch gestures, shown once at the first start and from
   the menu's Help.
 - **The phone's battery** on the battery pill (charging, full, the level), in
   place of the sim's pretend cell.
+- **The auto-keeper** (`common/autokeep.h`): a phone on a shelf keeps its tank.
+  Every 2 s it cuts any frond past 2/3 of the tallest it can grow back to a
+  random height (a quarter to a half of that, never under the nursery height),
+  wipes a glass dirtier than the fry checklist allows, gives a hungry fish a
+  meal (hunger 6 of 10, no food in the water, by day, at most every 90 s; off
+  with settings' AUTO FEED), and puts the light on at 07:00 and out at 21:30
+  (only at those moments, and not on a phone whose clock was never set). Like
+  the snail's grazing, none of it earns sand dollars or badges. Nothing is done
+  while setup, a page or a tool has the glass. `--selftest-autokeep` tests it.
 
 The menu and the help are `SDL_ShowMessageBox` dialogs; `PocketTankActivity`
 draws them itself (buttons three to a row, Back or a tap outside closes).

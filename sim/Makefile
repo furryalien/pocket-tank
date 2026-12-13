@@ -106,6 +106,7 @@ APP_SRCS  += selftest_wifi3.c   # THREE SAVED NETWORKS (0.4.2, common/wifi_nets.
 APP_SRCS  += selftest_ten.c   # TEN FISH on the big screens: the save's fish tail (0.4.3)
 APP_SRCS  += updui_shot.c   # --selftest-updui and --updui-shot: the UPDATES page's two faces, and every state's picture (0.4.2)
 APP_SRCS  += ../common/octopus.c ../common/octo.c   # THE OCTOPUS, a sim prototype (docs/octopus.md): --octopus, --octopus-shot
+APP_SRCS  += ../common/autokeep.c selftest_autokeep.c   # THE AUTO-KEEPER: the touch apps trim, wipe, feed and switch the light by themselves (apktank, w3tank); --selftest-autokeep
 OBJS      := $(patsubst %.c,$(BUILD)/%.o,$(filter-out ../common/%,$(APP_SRCS))) $(patsubst ../common/%.c,$(BUILD)/common/%.o,$(filter ../common/%,$(APP_SRCS)))
 
 $(OUT): $(OBJS)
@@ -117,6 +118,7 @@ SELFTESTS := --selftest-jelly --selftest-jelly-shelf --selftest --selftest-hunge
 SELFTESTS += --selftest-coll-pages
 SELFTESTS += --selftest-vicons --selftest-card2x-taps --selftest-card-golden   # the fish card's code-drawn icons pinned at 1x and 2x; the 2x card's taps; the whole card's golden (0.4.4, vicon_bench.c)
 SELFTESTS += --selftest-coll-lab
+SELFTESTS += --selftest-autokeep   # THE AUTO-KEEPER (common/autokeep.h): the touch apps' grass, glass, meals and light
 SELFTESTS += --selftest-oldfish   # the creator leaves old fish exact: roster fish with no values run to the pre-creator hash (0.4.3)
 SELFTESTS += --selftest-evo --selftest-evo-kept --selftest-sparkle --selftest-stretch --selftest-lab   # THE PARAGON (0.4.3): the roll, the family rule, the word, the passport, the gate, the page, the save
 SELFTESTS += --selftest-linkver   # 0.4.3: the beacon carries the release (linkver_test.inc)

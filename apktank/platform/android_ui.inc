@@ -6,11 +6,30 @@
  *   - the battery pill reads the phone's battery (SDL_GetPowerInfo) instead
  *     of the sim's pretend cell;
  *   - a MENU button in the top-left corner of the bare tank, and the phone's
- *     Back, open a menu (Feed / Lights / Keeper / Shop / Help) - the sim's
- *     keyboard shortcuts, for a phone that has none;
+ *     Back, open a menu (Feed / Lights / Keeper / Shop / Sponge / Scissors /
+ *     Help) - the sim's keyboard shortcuts and the toolbox, for a phone that
+ *     has no keyboard;
  *   - HOW TO PLAY: the touch gestures, shown once at the first start and
- *     from the menu's Help.
+ *     from the menu's Help;
+ *   - THE AUTO-KEEPER (common/autokeep.h): the grass trimmed, the glass wiped,
+ *     a meal for a hungry fish, the light on at 07:00 and out at 21:30.
  * The menu and the help are SDL message boxes (Android dialogs). */
+#include "autokeep.h"
+
+/* ---- the auto-keeper: once a frame, never while setup, a page or a tool has the glass ---- */
+static void android_autokeep(float dt) {
+    int minute = -1;
+    const time_t now = (time_t)clock_port_now_unix();
+    struct tm lt;
+    /* a clock before 2024 was never set (an old tablet wakes in 1999): no lights then, rather than at the wrong hours */
+    if (now >= (time_t)1704067200 && localtime_r(&now, &lt)) minute = lt.tm_hour * 60 + lt.tm_min;
+    const bool busy = setup_active() || update_mode || confirm_view || milestones_view || settings_view || shop_view ||
+                      updates_view || battery_view || adv_up() || tank.tool != TOOL_HAND;
+    const autokeep_did_t d = autokeep_tick(&tank, dt, minute, busy);
+    if (d.trimmed || d.wiped || d.fed || d.lights)
+        printf("autokeep: %d fronds trimmed, %d algae cells wiped, %d pellets%s\n", d.trimmed, d.wiped, d.fed,
+               d.lights > 0 ? ", lights on" : d.lights < 0 ? ", lights out" : "");
+}
 
 /* ---- the battery: the phone's own, read every 2 s ---- */
 static void android_battery(uint32_t now) {
@@ -89,8 +108,8 @@ static bool android_ui_holding(void) { return s_and_btn_held; }
 
 /* ---- the dialogs ---- */
 static int android_ask(const char *title, const char *msg, const char *const *labels, int n) {
-    SDL_MessageBoxButtonData b[8];
-    if (n > 8) n = 8;
+    SDL_MessageBoxButtonData b[10];
+    if (n > 10) n = 10;
     for (int i = 0; i < n; i++) b[i] = (SDL_MessageBoxButtonData){ i == n - 1 ? SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT : 0, i, labels[i] };
     const SDL_MessageBoxData d = { SDL_MESSAGEBOX_INFORMATION | SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT, s_win, title, msg, n, b, NULL };
     int id = -1;
@@ -105,8 +124,10 @@ static const char ANDROID_HELP[] =
     "badges, the shop, settings.\n"
     "CALL: rest a finger still in the water. Fish that trust you swim over.\n"
     "LIGHTS: double-tap the water.\n"
-    "CLEAN: tap a fish, pick the sponge or the scissors beside its card, then drag "
+    "CLEAN: Menu > Sponge or Scissors (or tap a fish and pick one beside its card), then drag "
     "to wipe algae or sideways through the grass to trim it. DONE puts the tool away.\n"
+    "The tank also keeps itself: tall grass is cut back, a dirty glass wiped, a hungry fish fed, "
+    "and the light goes on at 7:00 and out at 21:30.\n"
     "DECOR: hold still on a decoration to move or sell it.\n"
     "Three quick taps scare the fish.\n"
 #ifdef PT_TABLET
@@ -138,31 +159,40 @@ static void android_close_pages(void) {
     settings_view = updates_view = battery_view = false;
 }
 
+/* a tool from the box, straight from the menu: no card needed (render_tool_chip draws DONE without one) */
+static void android_pick_tool(int tool, const char *name) {
+    android_close_pages(); selected_fish = -1;
+    tank_set_tool(&tank, tool);
+    printf("menu: %s in hand\n", name);
+}
+
 static void android_menu(void) {
+    enum { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE };
 #ifdef PT_TABLET   /* (w3tank) a desktop app: the menu can also save and close it (the sim's Q) */
-    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Help", "Quit", "Close" };
-    const int n = 7;
+    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Sponge", "Scissors", "Help", "Quit", "Close" };
+    static const int ID[] = { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE };
 #else
-    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Help", "Close" };
-    const int n = 6;
+    static const char *const L[] = { "Feed", "Lights", "Keeper", "Shop", "Sponge", "Scissors", "Help", "Close" };
+    static const int ID[] = { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_CLOSE };
 #endif
-    const int id = android_ask("Pocket Tank",
+    const int n = (int)(sizeof L / sizeof L[0]);
+    const int at = android_ask("Pocket Tank",
                                "Keeper: your fish, badges and settings. Shop: spend sand dollars.\n"
-                               "Tip: tap a fish for its card.", L, n);
-    switch (id) {
-    case 0: {                                        /* a pinch at the surface, as a tap on the top edge drops it */
+                               "Sponge wipes algae, Scissors trim the grass: drag, then DONE.", L, n);
+    switch (at >= 0 && at < n ? ID[at] : M_CLOSE) {
+    case M_FEED: {                                   /* a pinch at the surface, as a tap on the top edge drops it */
         if (tank.tool != TOOL_HAND) tank_set_tool(&tank, TOOL_HAND);
         const float x = TANK_W * (0.30f + 0.40f * (float)rand() / (float)RAND_MAX);
         tank_touch_tap(&tank, x, tank_glass_top(x) + 4);
         printf("menu: fed at x %.0f\n", x);
         break; }
-    case 1: tank_toggle_light(&tank); printf("menu: lights %s\n", tank.night ? "out" : "on"); break;
-    case 2: android_close_pages(); selected_fish = -1; milestones_view = true; break;
-    case 3: android_close_pages(); selected_fish = -1; shop_view = true; break;
-    case 4: android_help(); break;
-#ifdef PT_TABLET
-    case 5: { SDL_Event q; SDL_zero(q); q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); printf("menu: quit\n"); break; }   /* the loop saves, then stops */
-#endif
+    case M_LIGHTS: tank_toggle_light(&tank); printf("menu: lights %s\n", tank.night ? "out" : "on"); break;
+    case M_KEEPER: android_close_pages(); selected_fish = -1; milestones_view = true; break;
+    case M_SHOP: android_close_pages(); selected_fish = -1; shop_view = true; break;
+    case M_SPONGE: android_pick_tool(TOOL_SPONGE, "sponge"); break;
+    case M_SCISSORS: android_pick_tool(TOOL_SCISSORS, "scissors"); break;
+    case M_HELP: android_help(); break;
+    case M_QUIT: { SDL_Event q; SDL_zero(q); q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); printf("menu: quit\n"); break; }   /* (w3tank) the loop saves, then stops */
     default: break;
     }
 }

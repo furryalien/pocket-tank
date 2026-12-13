@@ -25,6 +25,7 @@ add_subdirectory("${SDL2_SRC_DIR}" SDL2 EXCLUDE_FROM_ALL)
 # The sim's sources, read from sim/Makefile's APP_SRCS lines so the app
 # builds exactly what `make` builds (the default board: the 1.8 rectangle).
 file(STRINGS "${PT_SIM}/Makefile" _mk REGEX "^APP_SRCS[ \t]*[:+]?=")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PT_SIM}/Makefile")   # a source added there re-runs this
 set(SIM_SRCS "")
 foreach(_line IN LISTS _mk)
     string(REGEX REPLACE "#.*$" "" _line "${_line}")
