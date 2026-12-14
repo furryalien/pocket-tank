@@ -165,6 +165,9 @@ static inline bool ptc_RenderCoordinatesFromWindow(SDL_Renderer *r, float wx, fl
 static inline bool ptc_SetRenderLogicalPresentation(SDL_Renderer *r, int w, int h, int mode)
 {
     (void)mode;                                          /* SDL2's logical size letterboxes */
+#ifdef PTC_LOGICAL_OVERSCAN                              /* or fills the window, the overhang cropped (no bars) */
+    SDL_SetHint(SDL_HINT_RENDER_LOGICAL_SIZE_MODE, "overscan");
+#endif
     return SDL_RenderSetLogicalSize(r, w, h) == 0;
 }
 static inline float ptc_GetWindowPixelDensity(SDL_Window *w)

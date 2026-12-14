@@ -34,13 +34,28 @@ here: add it to `compat/SDL3/SDL.h`.
 `compat/posix_memalign16.c`: API 16's libc has no `posix_memalign` (API 17);
 `memalign` stands in.
 
-## The tank's size
+## The tank's size, and the system bar
 
 The world is the Tab5's 720-tall home tank, as wide as the screen's shape.
-Android 4.x tablets keep a system bar along the bottom that an app cannot
-hide (48 px on the Sero 7 LT), so the app has 1024 x 552 there: the default
-tank is **1344 x 720**. For another tablet, the width is `720 * w / h` of the
-space above its bar, as a multiple of 32: `./gradlew assembleRelease -PptTankW=1280`.
+Before Android 4.4 a tablet keeps a system bar along the bottom (Back, Home,
+the clock; 48 px on the Sero 7 LT) that no app can hide: no immersive mode,
+and `SYSTEM_UI_FLAG_HIDE_NAVIGATION` leaves the tablet bar alone. So on API
+16 - 18 the activity puts the game in a window of its own above the bar
+(`TYPE_SYSTEM_ERROR`, the panel's raw size, `FLAG_LAYOUT_NO_LIMITS`; the
+`SYSTEM_ALERT_WINDOW` permission, granted at install there). It is shown
+while the activity has focus and taken away on pause, so the lock screen and
+other apps are never covered, and it takes no focus, so SDL runs as it would
+in the activity. The menu's dialogs go above it.
+
+With Back and Home under the game, the menu has **Quit** (`PT_MENU_QUIT`):
+the sim saves, SDL_main returns and the process exits, so the next start
+begins clean. On 4.4 SDL2's immersive mode hides the bars instead.
+
+The app has the whole 1024 x 600 panel, so the default tank is **1216 x 720**,
+drawn with SDL2's `overscan` logical size (`PTC_LOGICAL_OVERSCAN`): it fills
+the screen, its top and bottom 3 px past the edges, with no black bars. For
+another tablet the width is `720 * w / h` as a multiple of 32:
+`./gradlew assembleRelease -PptTankW=1152`.
 
 ## Layout
 
@@ -51,7 +66,7 @@ space above its bar, as a multiple of 32: `./gradlew assembleRelease -PptTankW=1
 | `android/` | the Gradle project (AGP 8.7, Gradle 8.9, NDK r23c, CMake 3.22) |
 | `android/app/CMakeLists.txt` | builds SDL2 from source and every file in `sim/Makefile`'s `APP_SRCS`, as `apktank/android/app/CMakeLists.txt` does |
 | `android/app/src/main/java/org/libsdl/app/` | SDL2 2.26.5's Java glue (must match the SDL2 source) |
-| `android/app/src/main/java/org/pockettank/sim/` | `apktank/android`'s activity, less the API 28+ / 30+ calls (the cutout, the insets controller) |
+| `android/app/src/main/java/org/pockettank/sim/` | `apktank/android`'s activity, less the API 28+ / 30+ calls (the cutout, the insets controller), plus the window above the system bar (above) |
 | `scripts/fetch_sdl2.sh` | fetches the SDL2 source into `apktank/third_party/SDL2` |
 
 Same application id as `apktank/android` (`org.pockettank.sim`): a device
