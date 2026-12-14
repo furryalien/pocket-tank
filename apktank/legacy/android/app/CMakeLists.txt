@@ -55,8 +55,8 @@ set_source_files_properties("${PT_SIM}/main.c" PROPERTIES COMPILE_DEFINITIONS "m
 target_include_directories(main BEFORE PRIVATE "${PT_COMPAT}")   # <SDL3/SDL.h>: SDL3 on SDL2
 target_include_directories(main PRIVATE "${PT_SIM}" "${PT_ROOT}/common" "${PT_ROOT}/common/llm")
 # The tablet's world: the Tab5's 720-tall home tank, as wide as the screen's shape
-# (1344 x 720 for a 1024 x 600 tablet: 1024 x 552 above Android 4.x's tablet system bar). Must be a multiple of 32.
-set(PT_TANK_W 1344 CACHE STRING "the tank's width in pixels (TANK_H is 720)")
+# (1216 x 720 for a 1024 x 600 tablet: the game covers Android 4.x's tablet system bar). Must be a multiple of 32.
+set(PT_TANK_W 1216 CACHE STRING "the tank's width in pixels (TANK_H is 720)")
 math(EXPR _pt_w_rem "${PT_TANK_W} % 32")
 if(NOT _pt_w_rem EQUAL 0)
     message(FATAL_ERROR "PT_TANK_W (${PT_TANK_W}) must be a multiple of 32")
@@ -64,6 +64,8 @@ endif()
 target_compile_definitions(main PRIVATE
     TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W}
     PT_SIM_SWITCHES
+    PT_MENU_QUIT              # Back and Home are under the game (PocketTankActivity): Menu > Quit
+    PTC_LOGICAL_OVERSCAN      # fill the screen, the tank's edges a few pixels past it, not black bars
     SOUNDS_BIN="../assets/sounds/sounds.bin"
     PT_VERSION="${PT_GIT}")
 target_compile_options(main PRIVATE -O2 -std=c11 -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable)

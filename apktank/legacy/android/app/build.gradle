@@ -42,8 +42,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_PLATFORM=android-16', '-DANDROID_STL=c++_static',
-                        // 1344 x 720 fills a 1024 x 600 tablet's 1024 x 552 above its system bar (the Hisense Sero 7 LT); 720 tall, a multiple of 32
-                        "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1344'}"
+                        // 1216 x 720 fills a 1024 x 600 tablet (the Hisense Sero 7 LT), the game over its system bar; 720 tall, a multiple of 32
+                        "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1216'}"
                 // the API 16 - 20 devices are 32-bit ARM; -PptAbis=armeabi-v7a,x86 for an old emulator
                 abiFilters(*((project.findProperty('ptAbis') ?: 'armeabi-v7a').split(',')))
             }
