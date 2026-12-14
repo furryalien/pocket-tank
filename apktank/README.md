@@ -62,6 +62,22 @@ For an emulator or a Chromebook, build x86_64 too: `./gradlew assembleRelease -P
 setup, taps, drags, feeding, and the save across a background and a force stop;
 and on a Pixel 3a, Android 15: the 1472 x 720 tank full screen at about half a core.)
 
+**32-bit phones and tablets.** `sim/Makefile`'s `APP_SRCS` brings the sim's selftests,
+picture shots and tools along, about 1.1 GB of static picture buffers. A 64-bit device
+reserves that untouched, but a 32-bit one has no room: Android 7+ refuses to load the
+library ("couldn't reserve ... bytes of address space"). Both Android builds define
+`PT_APP_ONLY`, which leaves `main.c`'s test, shot and tool switches out, and link with
+`--gc-sections`, so the code and buffers nothing calls are dropped (137 MB left).
+
+**A ROM that shows no SurfaceView.** On a Fire HD 6 with LineageOS 14.1 (Android 7.1,
+PowerVR G6200), no app's OpenGL surface ever reaches the screen: the frame reads back
+right in the app, and the display stays black (any SDL app's). `-PptJavaPresent=ON`
+shows each frame through an ordinary view in the activity's own window instead
+(`android_ui.inc`'s `android_java_present`, `PocketTankActivity.presentFrame`). The sim's RGB565
+canvas is handed over as it is, with the glass's place and the MENU button. SDL still
+owns the window, the events and the touches. It is off by default: elsewhere SDL's GPU path is cheaper.
+For that tablet: `./gradlew assembleRelease -PptTankW=1152 -PptAbis=armeabi-v7a -PptJavaPresent=ON`.
+
 For Android 4.1 - 4.4 (API 16 - 20), which SDL3 cannot reach, see [`legacy/`](legacy/README.md):
 the same sim on SDL2 2.26 and NDK r23c, through an SDL3-on-SDL2 header.
 
