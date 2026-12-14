@@ -151,6 +151,45 @@ static void android_draw_menu_button(void) {        /* after the tank's texture,
     SDL_SetRenderDrawColor(s_ren, 0, 0, 0, 255);   /* (the bars sim_present clears with) */
 }
 
+#ifdef PT_JAVA_PRESENT
+/* (apktank/android, -PptJavaPresent=ON) the frame shown by an ordinary view in the activity's own window
+ * (PocketTankActivity.presentFrame), not through SDL's OpenGL surface. For a ROM whose SurfaceView layers
+ * never reach the screen (LineageOS 14.1 on the Fire HD 6, PowerVR G6200: the GL frame reads back right,
+ * the display stays black, any SDL app's). canvas_buf goes across as it is (RGB565, a direct ByteBuffer
+ * made once) with where the glass sits (sim_scale) and the MENU button's place and state. SDL still owns
+ * the window, its events and the touches; its surface is only cleared. false: not there, draw as usual. */
+#include <jni.h>
+static bool android_java_present(float ox, float oy, float sc) {
+    static jmethodID mid;
+    static jobject buf;
+    static bool failed;
+    if (failed) return false;
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = env ? (jobject)SDL_GetAndroidActivity() : NULL;
+    if (!act) { failed = true; return false; }
+    if (!mid) {
+        jclass cls = (*env)->GetObjectClass(env, act);
+        mid = (*env)->GetMethodID(env, cls, "presentFrame", "(Ljava/nio/ByteBuffer;IIFFFFFFFFZZZ)V");
+        (*env)->DeleteLocalRef(env, cls);
+        jobject b = mid ? (*env)->NewDirectByteBuffer(env, canvas_buf, (jlong)sizeof canvas_buf) : NULL;
+        if (b) { buf = (*env)->NewGlobalRef(env, b); (*env)->DeleteLocalRef(env, b); }
+        if (!mid || !buf) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            (*env)->DeleteLocalRef(env, act);
+            printf("java present: not available, drawing through SDL\n");
+            failed = true; mid = NULL; return false;
+        }
+        printf("java present: the frame is shown by the activity's view\n");
+    }
+    const SDL_FRect r = android_btn_rect();
+    (*env)->CallVoidMethod(env, act, mid, buf, (jint)TANK_W, (jint)TANK_H, ox, oy, TANK_W * sc, TANK_H * sc,
+                           r.x, r.y, r.w, r.h, (jboolean)android_btn_on(), (jboolean)s_and_btn_held, (jboolean)tank.night);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, act);
+    return true;
+}
+#endif
+
 /* the poll loop hands every event here first; true = it was the phone's, not the tank's */
 static bool android_ui_event(const SDL_Event *ev) {
     if (ev->type == SDL_EVENT_KEY_DOWN && ev->key.scancode == SDL_SCANCODE_AC_BACK) { if (!ev->key.repeat) s_and_back_req = true; return true; }

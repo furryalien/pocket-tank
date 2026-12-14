@@ -64,11 +64,17 @@ endif()
 target_compile_definitions(main PRIVATE
     TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W}
     PT_SIM_SWITCHES
+    PT_APP_ONLY               # main.c without its tests, shots and tools (below)
     PT_MENU_QUIT              # Back and Home are under the game (PocketTankActivity): Menu > Quit
     PTC_LOGICAL_OVERSCAN      # fill the screen, the tank's edges a few pixels past it, not black bars
     SOUNDS_BIN="../assets/sounds/sounds.bin"
     PT_VERSION="${PT_GIT}")
-target_compile_options(main PRIVATE -O2 -std=c11 -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable)
+target_compile_options(main PRIVATE -O2 -std=c11 -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable
+    -ffunction-sections -fdata-sections)
+# The selftests, shots and tools sim/Makefile's APP_SRCS carries hold about 1.1 GB of static picture buffers.
+# A 64-bit phone reserves that untouched; a 32-bit one (Android 7+'s linker reserves a library's whole span at once)
+# finds no room and the app does not start. With PT_APP_ONLY nothing calls them, and the linker drops them.
+target_link_options(main PRIVATE -Wl,--gc-sections)
 target_link_libraries(main PRIVATE SDL2 log android m)
 
 # sim/Makefile's per-object flags, kept the same

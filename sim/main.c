@@ -4601,6 +4601,9 @@ static float sim_scale(float *ox, float *oy) {
 static void sim_present(void) {
     float ox, oy, sc = sim_scale(&ox, &oy);
     const SDL_FRect dst = { ox, oy, TANK_W * sc, TANK_H * sc };
+#ifdef PT_JAVA_PRESENT   /* (apktank/android -PptJavaPresent=ON) the activity's view shows it (android_ui.inc) */
+    if (android_java_present(ox, oy, sc)) { SDL_RenderClear(s_ren); SDL_RenderPresent(s_ren); return; }
+#endif
     SDL_UpdateTexture(s_tex, NULL, canvas_buf, TANK_W * 2);
     SDL_RenderClear(s_ren);                      /* the bars */
     SDL_RenderTexture(s_ren, s_tex, NULL, &dst);
@@ -26375,6 +26378,7 @@ int main(int argc, char **argv) {
         render_set_grass_cache(sg, bgm); render_set_grass_cache_on(true, atoi(getenv("PT_GRASS_CACHE"))); }
     for (int a = 1; a < argc; a++)
         if (strcmp(argv[a], "--greedy") == 0) advisor_core_sample = false;
+#ifndef PT_APP_ONLY   /* (the phone apps, apktank/: no test, shot or tool here; the linker drops them and their buffers, a 32-bit phone's address space) */
     for (int a = 1; a < argc; a++) {                 /* mode flags may sit anywhere */
         if (strcmp(argv[a], "--hero") == 0 && a + 1 < argc) return hero_shot(argv[a + 1]);
         if (strcmp(argv[a], "--bg-sheet") == 0 && a + 1 < argc) return bg_sheet(argv[a + 1]);
@@ -26773,6 +26777,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--lab-probe") == 0) return lab_probe();
         if (strcmp(argv[a], "--selftest-gaze") == 0) return selftest_gaze();
     }
+#endif
 
     tank_entropy = sim_entropy;                       /* fish and tank IDs: the OS (the selftests keep the seeded mix) */
     tank_init(&tank, (uint32_t)SDL_GetTicks() + 7);

@@ -1,7 +1,13 @@
 package org.pockettank.sim;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -13,8 +19,11 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.nio.ByteBuffer;
 
 import org.libsdl.app.SDLActivity;
 
@@ -46,6 +55,80 @@ public class PocketTankActivity extends SDLActivity {
                 ic.hide(WindowInsets.Type.systemBars());
                 ic.setSystemBarsBehavior(
                     WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        }
+    }
+
+    /* -PptJavaPresent=ON (android_ui.inc's android_java_present): the frame through this view in the
+     * activity's own window, above SDL's surface, for a ROM whose SurfaceView layers never reach the screen
+     * (LineageOS 14.1 on a Fire HD 6). Called on SDL's thread each frame with the sim's RGB565 canvas, where
+     * the glass sits and the MENU button; drawn on the UI thread. The view takes no touches: they fall
+     * through to SDL's surface beneath, as before. */
+    private final Object frameLock = new Object();
+    private Bitmap frame;
+    private final RectF frameDst = new RectF(), frameBtn = new RectF();
+    private boolean frameBtnOn, frameBtnHeld, frameNight;
+    private FrameView frameView;
+    private boolean frameViewAsked;
+
+    public void presentFrame(ByteBuffer buf, int w, int h, float dx, float dy, float dw, float dh,
+                             float bx, float by, float bw, float bh, boolean btnOn, boolean btnHeld, boolean night) {
+        synchronized (frameLock) {
+            if (frame == null || frame.getWidth() != w || frame.getHeight() != h)
+                frame = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+            buf.rewind();
+            frame.copyPixelsFromBuffer(buf);
+            frameDst.set(dx, dy, dx + dw, dy + dh);
+            frameBtn.set(bx, by, bx + bw, by + bh);
+            frameBtnOn = btnOn; frameBtnHeld = btnHeld; frameNight = night;
+        }
+        if (frameView != null) { frameView.postInvalidate(); return; }
+        if (frameViewAsked) return;
+        frameViewAsked = true;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (mLayout == null) { frameViewAsked = false; return; }
+                FrameView v = new FrameView(PocketTankActivity.this);
+                mLayout.addView(v, new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                frameView = v;
+            }
+        });
+    }
+
+    private class FrameView extends View {
+        private final Paint pic = new Paint(Paint.FILTER_BITMAP_FLAG), ink = new Paint();
+
+        FrameView(Context c) {
+            super(c);
+            setClickable(false);
+            setFocusable(false);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            c.drawColor(Color.BLACK);                    /* the bars, as sim_present clears */
+            synchronized (frameLock) {
+                if (frame == null) return;
+                c.drawBitmap(frame, null, frameDst, pic);
+                if (!frameBtnOn) return;                 /* android_draw_menu_button's MENU button */
+                RectF r = frameBtn;
+                ink.setStyle(Paint.Style.FILL);
+                ink.setColor(Color.argb(frameBtnHeld ? 220 : 150, 4, 18, 24));
+                c.drawRect(r, ink);
+                int a = frameNight ? 90 : (frameBtnHeld ? 255 : 190);
+                ink.setColor(Color.argb(a, 150, 215, 225));
+                float t = (float) Math.ceil(r.height() * 0.035f);
+                ink.setStyle(Paint.Style.STROKE);
+                ink.setStrokeWidth(t);
+                c.drawRect(r.left + t / 2, r.top + t / 2, r.right - t / 2, r.bottom - t / 2, ink);
+                ink.setStyle(Paint.Style.FILL);
+                float bw = r.width() * 0.52f, bh = (float) Math.ceil(r.height() * 0.085f), bx = r.left + (r.width() - bw) / 2;
+                for (int k = 0; k < 3; k++) {
+                    float cy = r.top + r.height() * (0.30f + 0.20f * k);
+                    c.drawRect(bx, cy - bh / 2, bx + bw, cy + bh / 2, ink);
+                }
             }
         }
     }
