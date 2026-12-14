@@ -22,6 +22,12 @@ Tested on the tablet: it runs full screen with the model on, and touch, the menu
 Under `PT_TABLET` the menu also has **Quit** (saves and closes, as Q does), and a battery Linux cannot read
 shows as plugged in instead of the sim's draining pretend cell.
 
+The battery is read from `/sys/class/power_supply` on a thread of its own every 10 s, never on the frame loop.
+`SDL_GetPowerInfo` asks UPower, and on the W3-810 UPower does not start (its D-Bus activation times out after
+25 s), so the tank stood still for a moment every few seconds. Reading `/sys` takes 7 - 20 ms; with it the tablet
+ran 50 minutes with no slow frame. Any frame of 250 ms or more is logged ("slow frame") to
+`~/.cache/pocket-tank/pocket-tank.log`, so a stall shows.
+
 ## Building for the tablet
 
 The W3-810's own scripts do it on an x86-64 Linux PC
@@ -32,8 +38,24 @@ The W3-810's own scripts do it on an x86-64 Linux PC
 3. `make W3TANK=1 ARCH="-march=bonnell -mtune=bonnell -mfpmath=sse"` (the Atom Z2760 is a Saltwell core,
    Bonnell's instruction set) with `SDL_LIBS="$(pkg-config --static --libs sdl3)"`. The program needs only
    libc and libm; SDL loads X11 and the sound libraries itself;
-4. `--selftest-llm`, `--selftest-touch`, `--selftest-home` and `--selftest-ten` in the chroot;
-5. `/opt/pocket-tank/{sim/pocket-tank, model/out, assets/sounds}` on the tablet, a launcher
-   (`SDL_RENDER_DRIVER=software`, `--fullscreen`) and a menu entry under Games.
+4. `--selftest-llm`, `--selftest-touch`, `--selftest-home`, `--selftest-ten` and `--selftest-autokeep` in the chroot;
+5. `/opt/pocket-tank/{sim/pocket-tank, model/out, assets/sounds}` on the tablet, the launcher
+   `/usr/local/bin/pocket-tank` and the menu entry under Games (below).
+
+It builds this repository's `main` at a pinned commit, checked out detached in its clone
+(`~/w3build/pocket-tank`), with `git checkout -f`: commit or stash any work in that clone before running it.
+
+## The launcher and the menu entry
+
+[`pocket-tank`](pocket-tank) and [`pocket-tank.desktop`](pocket-tank.desktop), the copies the W3-810's
+installer puts at `/usr/local/bin/pocket-tank` and `/usr/share/applications/` (its icon is
+`apktank/android`'s `mipmap-xxxhdpi/ic_launcher.png`, as `pocket-tank` in the hicolor theme):
+
+- X11 (`SDL_VIDEO_DRIVER=x11`) and SDL's software renderer (`SDL_RENDER_DRIVER=software`): the W3-810 has no
+  GPU driver under Linux. Either can be set before starting it to compare;
+- one tank at a time: the launcher holds `flock` on `~/.cache/pocket-tank/running.lock` (fd 9, which the game
+  keeps) and a second start, a double tap on the menu entry, exits. Two copies halved the Atom's speed for both,
+  saved over the same tank and emptied the running one's log;
+- `--fullscreen` from `/opt/pocket-tank/sim`, the sim's output to `~/.cache/pocket-tank/pocket-tank.log`.
 
 The saves are in `~/.cache/pocket-tank/`, as on the PC.
