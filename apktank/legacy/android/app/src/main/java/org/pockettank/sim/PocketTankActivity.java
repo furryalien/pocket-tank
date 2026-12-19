@@ -67,6 +67,9 @@ public class PocketTankActivity extends SDLActivity {
         try {
             int w = (Integer) android.view.Display.class.getMethod("getRawWidth").invoke(d);
             int h = (Integer) android.view.Display.class.getMethod("getRawHeight").invoke(d);
+            boolean upright = getResources().getConfiguration().orientation
+                              == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+            if (upright != (h > w)) { int t = w; w = h; h = t; }   /* (as the screen is turned now) */
             return new int[] { w, h };
         } catch (Exception e) {
             android.graphics.Point p = new android.graphics.Point();
@@ -83,13 +86,29 @@ public class PocketTankActivity extends SDLActivity {
         if (barLp == null || mLayout == null || on == overBar) return;
         WindowManager wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         try {
-            if (on) wm.addView(mLayout, barLp); else wm.removeView(mLayout);
+            if (on) {                           /* sized now: the screen may have turned since onCreate */
+                int[] screen = rawScreenSize();
+                barLp.width = screen[0]; barLp.height = screen[1];
+                wm.addView(mLayout, barLp);
+            } else wm.removeView(mLayout);
             overBar = on;
         } catch (RuntimeException e) {          /* no SYSTEM_ALERT_WINDOW: the game stays in the activity */
             android.util.Log.w("pocket-tank", "cover the system bar: " + e);
             barLp = null;
             if (mLayout.getParent() == null) setContentView(mLayout);
         }
+    }
+
+    /* turned while shown (started upright, under the lock screen or from an upright launcher):
+     * the window to the panel's size as it stands now, or SDL's surface keeps the old shape */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (!overBar || barLp == null) return;
+        int[] screen = rawScreenSize();
+        if (barLp.width == screen[0] && barLp.height == screen[1]) return;
+        barLp.width = screen[0]; barLp.height = screen[1];
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).updateViewLayout(mLayout, barLp);
     }
 
     @Override
